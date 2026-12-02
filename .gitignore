@@ -480,6 +480,3 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
-
-# Advent of Code puzzle inputs (not to be shared publicly)
-Inputs/*.txt

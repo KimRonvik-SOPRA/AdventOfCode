@@ -17,33 +17,36 @@ public static class SolutionEndpoints
         return services;
     }
 
-    /// <summary>Maps GET /day{NN}/part1 and /day{NN}/part2 for each discovered solution.</summary>
+    /// <summary>
+    /// Maps POST /day{NN}/part1 and /day{NN}/part2 for each discovered solution.
+    /// The puzzle input is sent as the request body (text/plain).
+    /// </summary>
     public static void MapSolutionEndpoints(this WebApplication app)
     {
-        var inputDir = Path.Combine(app.Environment.ContentRootPath, "Inputs");
-
         foreach (var solution in app.Services.GetServices<ISolution>().OrderBy(s => s.Day))
         {
             var day = solution.Day;
             var group = app.MapGroup($"/day{day:D2}").WithTags($"Day {day:D2}");
 
-            group.MapGet("/part1", (bool example = false) => Run(solution, 1, example, inputDir))
+            group.MapPost("/part1", (HttpRequest request) => Run(solution, 1, request))
+                .Accepts<string>("text/plain")
                 .WithSummary($"Day {day} - Part 1");
-            group.MapGet("/part2", (bool example = false) => Run(solution, 2, example, inputDir))
+            group.MapPost("/part2", (HttpRequest request) => Run(solution, 2, request))
+                .Accepts<string>("text/plain")
                 .WithSummary($"Day {day} - Part 2");
         }
     }
 
-    private static IResult Run(ISolution solution, int part, bool example, string inputDir)
+    private static async Task<IResult> Run(ISolution solution, int part, HttpRequest request)
     {
-        var fileName = example ? $"day{solution.Day:D2}.example.txt" : $"day{solution.Day:D2}.txt";
-        var path = Path.Combine(inputDir, fileName);
-
-        if (!File.Exists(path))
-            return Results.NotFound($"Input file not found: Inputs/{fileName}");
+        using var reader = new StreamReader(request.Body);
+        var body = await reader.ReadToEndAsync();
 
         // Normalize line endings and drop the trailing newline AoC inputs come with.
-        var input = File.ReadAllText(path).ReplaceLineEndings("\n").TrimEnd('\n');
+        var input = body.ReplaceLineEndings("\n").TrimEnd('\n');
+
+        if (input.Length == 0)
+            return Results.BadRequest("Request body is empty: paste the puzzle input as text/plain.");
 
         var sw = Stopwatch.StartNew();
         var answer = part == 1 ? solution.Part1(input) : solution.Part2(input);
@@ -53,7 +56,6 @@ public static class SolutionEndpoints
         {
             day = solution.Day,
             part,
-            example,
             answer = answer?.ToString(),
             elapsedMs = sw.Elapsed.TotalMilliseconds,
         });
